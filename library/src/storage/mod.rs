@@ -56,7 +56,7 @@ impl<S: Storage> Manager<S> {
                     error!(
                         "Failed to send InsertInvoice response to storage client. Invoice ID: {id}"
                     );
-                };
+                }
             }
             Method::RemoveInvoice { id, response } => {
                 let invoice = InvoiceStorage::remove(&mut self.store, id);
@@ -64,7 +64,7 @@ impl<S: Storage> Manager<S> {
                     error!(
                         "Failed to send RemoveInvoice response to storage client. Invoice ID: {id}"
                     );
-                };
+                }
             }
             Method::UpdateInvoice { invoice, response } => {
                 let id = invoice.id();
@@ -73,7 +73,7 @@ impl<S: Storage> Manager<S> {
                     error!(
                         "Failed to send UpdateInvoice response to storage client. Invoice ID: {id}"
                     );
-                };
+                }
             }
             Method::GetInvoice { id, response } => {
                 let invoice = InvoiceStorage::get(&self.store, id);
@@ -81,13 +81,13 @@ impl<S: Storage> Manager<S> {
                     error!(
                         "Failed to send GetInvoice response to storage client. Invoice ID: {id}"
                     );
-                };
+                }
             }
             Method::GetInvoiceIds { response } => {
                 let invoice_ids = InvoiceStorage::get_ids(&self.store);
                 if response.send(invoice_ids).is_err() {
                     error!("Failed to send GetInvoiceIds response to storage client.");
-                };
+                }
             }
             Method::ContainsSubIndex { index, response } => {
                 if response.send(self.store.contains_sub_index(index)).is_err() {
@@ -101,18 +101,18 @@ impl<S: Storage> Manager<S> {
                 let result = self.store.try_for_each(f);
                 if response.send(result).is_err() {
                     error!("Failed to send ForEachInvoice response to storage client.");
-                };
+                }
             }
             Method::LowestInvoiceHeight(response) => {
                 if response.send(self.store.lowest_height()).is_err() {
                     error!("Failed to send LowestInvoiceHeight response to storage client.");
-                };
+                }
             }
 
             Method::GetHeight(response) => {
                 if response.send(HeightStorage::get(&self.store)).is_err() {
                     error!("Failed to send GetHeight response to storage client.");
-                };
+                }
             }
             Method::UpsertHeight { height, response } => {
                 if response
@@ -120,7 +120,7 @@ impl<S: Storage> Manager<S> {
                     .is_err()
                 {
                     error!("Failed to send UpsertHeight response to storage client.");
-                };
+                }
             }
 
             Method::GetOutputKeyId { key, response } => {
@@ -129,7 +129,7 @@ impl<S: Storage> Manager<S> {
                     .is_err()
                 {
                     error!("Failed to send GetOutputKeyId response to storage client.");
-                };
+                }
             }
             Method::InsertOutputKey {
                 key,
@@ -141,13 +141,13 @@ impl<S: Storage> Manager<S> {
                     .is_err()
                 {
                     error!("Failed to send InsertOutputKey response to storage client.");
-                };
+                }
             }
 
             Method::Flush(response) => {
                 if response.send(self.store.flush()).is_err() {
                     error!("Failed to send Flush response to storage client.");
-                };
+                }
             }
         }
     }

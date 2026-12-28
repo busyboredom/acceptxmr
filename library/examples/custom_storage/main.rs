@@ -6,7 +6,7 @@ use acceptxmr::{
     storage::{HeightStorage, InvoiceStorage, OutputId, OutputKeyStorage, OutputPubKey, Storage},
     Invoice, InvoiceId, PaymentGatewayBuilder, SubIndex,
 };
-use log::{error, info, LevelFilter};
+use log::{info, LevelFilter};
 use thiserror::Error;
 
 #[tokio::main]
@@ -17,8 +17,8 @@ async fn main() {
         .filter_module("custom_storage", log::LevelFilter::Trace)
         .init();
 
-    // The private view key should be stored securely outside of the git repository.
-    // It is hardcoded here for demonstration purposes only.
+    // The private view key should be stored securely outside of the git
+    // repository. It is hardcoded here for demonstration purposes only.
     let private_view_key = "ad2093a5705b9f33e6f0f0c1bc1f5f639c756cdfc168c8f2ac6127ccbdab3a03";
     // No need to keep the primary address secret.
     let primary_address = "4613YiHLM6JMH4zejMB2zJY5TwQCxL8p65ufw8kBP5yxX9itmuGLqp1dS4tkVoTxjyH3aYhYNrtGHbQzJQP5bFus3KHVdmf";

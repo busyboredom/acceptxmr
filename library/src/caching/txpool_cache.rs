@@ -21,14 +21,13 @@ pub(crate) struct TxpoolCache<M: MonerodClient = MonerodRpcClient> {
 
 impl<M: MonerodClient> TxpoolCache<M> {
     pub(crate) async fn init(monerod_client: M) -> Result<TxpoolCache<M>, TxpoolCacheError> {
-        let txs = monerod_client.txpool().await?;
-        let transactions = txs.iter().map(|tx| (tx.hash(), tx.clone())).collect();
-
-        Ok(TxpoolCache {
+        let mut cache = TxpoolCache {
             monerod_client,
-            transactions,
+            transactions: HashMap::new(),
             discovered_transfers: HashMap::new(),
-        })
+        };
+        cache.update().await?;
+        Ok(cache)
     }
 
     /// Update the txpool cache with newest [transactions](monero::Transaction)
@@ -45,8 +44,8 @@ impl<M: MonerodClient> TxpoolCache<M> {
             }
         }
 
-        // Cloning RPC client because async block below requires unique access to
-        // `self`.
+        // Cloning RPC client because async block below requires unique access
+        // to `self`.
         //
         // TODO: Find a way to do this without cloning.
         let monerod_client = self.monerod_client.clone();

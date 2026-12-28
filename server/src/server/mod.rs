@@ -47,18 +47,15 @@ where
     let state = State::new(payment_gateway, server_config.clone());
     let (router, mut api_doc) = api(state);
 
-    match &server_config.token {
-        Some(_token) => {
-            if let Some(schema) = api_doc.components.as_mut() {
-                schema.add_security_scheme(
-                    "bearer",
-                    SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
-                );
-            };
-            api_doc.security = Some(vec![SecurityRequirement::new("bearer", ["invoice"])]);
+    if server_config.token.is_some() {
+        if let Some(schema) = api_doc.components.as_mut() {
+            schema.add_security_scheme(
+                "bearer",
+                SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+            );
         }
-        None => {}
-    };
+        api_doc.security = Some(vec![SecurityRequirement::new("bearer", ["invoice"])]);
+    }
 
     let router = Router::new()
         .merge(router)
@@ -146,15 +143,17 @@ impl Server {
                     TokioIo::new(Box::pin(cnx))
                 };
 
-                // Hyper also has its own `Service` trait and doesn't use tower. We can use
-                // `hyper::service::service_fn` to create a hyper `Service` that calls our app
-                // through `tower::Service::call`.
+                // Hyper also has its own `Service` trait and doesn't use tower.
+                // We can use `hyper::service::service_fn` to create a hyper
+                // `Service` that calls our app through `tower::Service::call`.
                 let hyper_service =
                     hyper::service::service_fn(move |request: Request<Incoming>| {
-                        // We have to clone `tower_service` because hyper's `Service` uses `&self`
-                        // whereas tower's `Service` requires `&mut self`.
+                        // We have to clone `tower_service` because hyper's
+                        // `Service` uses `&self` whereas tower's `Service`
+                        // requires `&mut self`.
                         //
-                        // We don't need to call `poll_ready` since `Router` is always ready.
+                        // We don't need to call `poll_ready` since `Router` is
+                        // always ready.
                         tower_service.clone().call(request)
                     });
 

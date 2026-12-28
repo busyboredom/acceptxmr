@@ -1,5 +1,6 @@
 use std::{
     cmp::max,
+    fmt::Write,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -43,7 +44,8 @@ impl<M: MonerodClient> BlockCache<M> {
 
         let mut block_cache_summary = String::new();
         for (i, block) in blocks.iter().enumerate() {
-            block_cache_summary += &format!(
+            let _ = write!(
+                block_cache_summary,
                 "Index in cache: {}\nHeight: {}\nNumber of transactions: {}\nID: {}\n\n",
                 i,
                 block.height,
@@ -139,14 +141,15 @@ impl<M: MonerodClient> BlockCache<M> {
 
     fn log_cache_summary(&self) {
         let mut block_cache_summary = String::new();
-        for i in 0..self.blocks.len() {
-            block_cache_summary += &format!(
+        for (i, block) in self.blocks.iter().enumerate() {
+            let _ = write!(
+                block_cache_summary,
                 "Index in cache: {}\nHeight: {}\nNumber of transactions: {}\nID: {}\nPrevious ID: {}\n\n",
                 i,
-                self.blocks[i].height,
-                self.blocks[i].transactions.len(),
-                self.blocks[i].hash,
-                self.blocks[i].inner.header.prev_id,
+                block.height,
+                block.transactions.len(),
+                block.hash,
+                block.inner.header.prev_id,
             );
         }
         trace!("Block cache summary:\n{}", block_cache_summary);

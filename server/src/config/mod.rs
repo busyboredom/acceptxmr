@@ -69,7 +69,8 @@ impl Config {
             )
             .get_matches();
 
-        // This `unwrap` is safe because args with a default never return `None`.
+        // This `unwrap` is safe because args with a default never return
+        // `None`.
         PathBuf::from(cli_matches.get_one::<String>("config-file").unwrap())
     }
 

@@ -1,13 +1,6 @@
 mod authentication;
 
-use std::{
-    any,
-    collections::HashSet,
-    fs::File,
-    future::Future,
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
+use std::{any, collections::HashSet, fs::File, future::Future, sync::Arc, time::Duration};
 
 use authentication::{AuthError, AuthInfo};
 use backoff::{backoff::Backoff, ExponentialBackoffBuilder};
@@ -27,10 +20,15 @@ use log::{debug, trace, warn};
 use monero::consensus::{deserialize, encode};
 use serde_json::json;
 use thiserror::Error;
-use tokio::time::{error, timeout};
+use tokio::{
+    sync::Mutex as AsyncMutex,
+    time::{error, timeout},
+};
 
 /// Maximum number of transactions to request at once (daemon limits this).
 const MAX_REQUESTED_TRANSACTIONS: usize = 100;
+/// Maximum number of Digest authentication retries per request.
+const MAX_AUTH_ATTEMPTS: usize = 3;
 
 /// A monerod RPC client.
 #[derive(Debug, Clone)]
@@ -38,7 +36,7 @@ pub struct RpcClient {
     client: HttpClient<HttpsConnector<HttpConnector>, Full<Bytes>>,
     url: Uri,
     timeout: Duration,
-    auth_info: Arc<Mutex<Option<AuthInfo>>>,
+    auth_info: Option<Arc<AsyncMutex<AuthInfo>>>,
 }
 
 impl RpcClient {
@@ -62,15 +60,15 @@ impl RpcClient {
             .enable_http2()
             .wrap_connector(hyper_connector);
         let client = HttpClient::builder(TokioExecutor::new()).build(rustls_connector);
-        let auth_info = Arc::new(Mutex::new(if username.is_some() || password.is_some() {
-            Some(AuthInfo::new(
+        let auth_info = if username.is_some() || password.is_some() {
+            Some(Arc::new(AsyncMutex::new(AuthInfo::new(
                 username.unwrap_or_default(),
                 password.unwrap_or_default(),
                 seed,
-            ))
+            ))))
         } else {
             None
-        }));
+        };
 
         RpcClient {
             client,
@@ -87,13 +85,14 @@ impl RpcClient {
             .body(Full::new(body.to_owned().into()))?;
         let (method, uri) = (req.method().clone(), req.uri().clone());
 
-        // If configured with a username and password, try to authenticate with most
-        // recent nonce.
-        if let Some(auth_info) = &mut *self
-            .auth_info
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-        {
+        // If configured with credentials, serialize authenticated requests so
+        // concurrent tasks cannot race over monerod's per-connection Digest
+        // nonce/counter across keepalive connections.
+        let mut auth_guard = match &self.auth_info {
+            Some(auth_info) => Some(auth_info.lock().await),
+            None => None,
+        };
+        if let Some(auth_info) = auth_guard.as_deref_mut() {
             if let Some(auth_header) = auth_info.authenticate(&uri, &method)? {
                 req.headers_mut().insert(AUTHORIZATION, auth_header);
             }
@@ -104,23 +103,28 @@ impl RpcClient {
             .await?
             .map_err(|e| RpcError::Request(Box::new(e)))?;
 
-        // If response has www-authenticate header and 401 status, perform digest
-        // authentication.
+        // If response has www-authenticate header and 401 status, perform
+        // digest authentication up to MAX_AUTH_ATTEMPTS times.
         let mut exponential_backoff = ExponentialBackoffBuilder::default()
             .with_max_elapsed_time(None)
             .with_max_interval(Duration::from_secs(30))
             .build();
-        while response.status() == StatusCode::UNAUTHORIZED
-            && response.headers().contains_key(WWW_AUTHENTICATE)
-        {
+        for attempt in 0..MAX_AUTH_ATTEMPTS {
+            if response.status() != StatusCode::UNAUTHORIZED
+                || !response.headers().contains_key(WWW_AUTHENTICATE)
+            {
+                break;
+            }
             debug!("Received 401 UNAUTHORIZED response. Performing digest authentication.");
-            let auth_header = self
-                .auth_info
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_mut()
+            let auth_header = auth_guard
+                .as_deref_mut()
                 .ok_or(AuthError::Unauthorized)?
                 .authenticate_with_resp(&response, &uri, &method)?;
+
+            // Drain the 401 body so hyper reuses the keepalive connection and
+            // monerod's per-connection Digest nonce remains valid.
+            let _ = timeout(self.timeout, response.into_body().collect()).await;
+
             let req = Request::builder()
                 .method(Method::POST)
                 .uri(self.url.clone().to_string() + endpoint)
@@ -131,13 +135,18 @@ impl RpcClient {
                 .await?
                 .map_err(|e| RpcError::Request(Box::new(e)))?;
 
-            #[allow(clippy::expect_used)]
-            tokio::time::sleep(
-                exponential_backoff
-                    .next_backoff()
-                    .expect("RPC exponential backoff timed out. This is a bug."),
-            )
-            .await;
+            if response.status() != StatusCode::UNAUTHORIZED {
+                break;
+            }
+            if attempt + 1 < MAX_AUTH_ATTEMPTS {
+                if let Some(delay) = exponential_backoff.next_backoff() {
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        }
+
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return Err(RpcError::Auth(AuthError::Unauthorized));
         }
 
         let (_parts, body) = response.into_parts();
@@ -186,7 +195,8 @@ impl Client for RpcClient {
         &self,
         block: &monero::Block,
     ) -> Result<Vec<monero::Transaction>, RpcError> {
-        // Get block transactions in sets of 100 or less (the restricted RPC maximum).
+        // Get block transactions in sets of 100 or less (the restricted RPC
+        // maximum).
         let transaction_hashes = &block.tx_hashes;
         self.transactions_by_hashes(transaction_hashes).await
     }
@@ -200,7 +210,8 @@ impl Client for RpcClient {
         let res = self.request(request_body, request_endpoint).await?;
 
         let Some(blobs) = res["transactions"].as_array() else {
-            // If there are no transactions in the txpool, just return an empty list.
+            // If there are no transactions in the txpool, just return an empty
+            // list.
             return Ok(transactions);
         };
         for blob in blobs {
@@ -244,9 +255,9 @@ impl Client for RpcClient {
     ) -> Result<Vec<monero::Transaction>, RpcError> {
         let mut transactions = Vec::new();
         for i in 0..=hashes.len() / MAX_REQUESTED_TRANSACTIONS {
-            // We've gotta grab these in parts to avoid putting too much load on the RPC
-            // server, so these are the start and end indexes of the hashes
-            // we're grabbing for now.
+            // We've gotta grab these in parts to avoid putting too much load on
+            // the RPC server, so these are the start and end indexes of the
+            // hashes we're grabbing for now.
             //
             // TODO: Get them concurrently.
             let starting_index: usize = i * MAX_REQUESTED_TRANSACTIONS;
@@ -327,56 +338,62 @@ impl MockClient {
 }
 
 impl Client for MockClient {
-    async fn block(&self, height: u64) -> Result<(monero::Hash, monero::Block), RpcError> {
-        let block_file = File::open(format!(
-            "../testing-utils/rpc_resources/blocks/{height}/block.json"
-        ))
-        .map_err(|e| RpcError::MissingData(e.to_string()))?;
-        let res: serde_json::Value = serde_json::from_reader(block_file)?;
+    fn block(
+        &self,
+        height: u64,
+    ) -> impl Future<Output = Result<(monero::Hash, monero::Block), RpcError>> {
+        std::future::ready((|| {
+            let block_file = File::open(format!(
+                "../testing-utils/rpc_resources/blocks/{height}/block.json"
+            ))
+            .map_err(|e| RpcError::MissingData(e.to_string()))?;
+            let res: serde_json::Value = serde_json::from_reader(block_file)?;
 
-        let block_hash_str = res["result"]["block_header"]["hash"]
-            .as_str()
-            .ok_or_else(|| {
-                RpcError::MissingData(
-                    "{{ result: {{ block_header: {{ hash: \"...\"}} }} }}".to_string(),
-                )
+            let block_hash_str =
+                res["result"]["block_header"]["hash"]
+                    .as_str()
+                    .ok_or_else(|| {
+                        RpcError::MissingData(
+                            "{{ result: {{ block_header: {{ hash: \"...\"}} }} }}".to_string(),
+                        )
+                    })?;
+            let block_hash_hex = hex::decode(block_hash_str)?;
+            let block_hash = monero::Hash::from_slice(&block_hash_hex);
+
+            let block_str = res["result"]["blob"].as_str().ok_or_else(|| {
+                RpcError::MissingData("{{ result: {{ blob: \"...\" }} }}".to_string())
             })?;
-        let block_hash_hex = hex::decode(block_hash_str)?;
-        let block_hash = monero::Hash::from_slice(&block_hash_hex);
+            let block_hex = hex::decode(block_str)?;
+            let block: monero::Block = deserialize(&block_hex)?;
 
-        let block_str = res["result"]["blob"].as_str().ok_or_else(|| {
-            RpcError::MissingData("{{ result: {{ blob: \"...\" }} }}".to_string())
-        })?;
-        let block_hex = hex::decode(block_str)?;
-        let block: monero::Block = deserialize(&block_hex)?;
-
-        Ok((block_hash, block))
+            Ok((block_hash, block))
+        })())
     }
 
-    async fn block_transactions(
+    fn block_transactions(
         &self,
         _block: &monero::Block,
-    ) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    ) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn txpool(&self) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    fn txpool(&self) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn txpool_hashes(&self) -> Result<HashSet<monero::Hash>, RpcError> {
-        Ok(HashSet::new())
+    fn txpool_hashes(&self) -> impl Future<Output = Result<HashSet<monero::Hash>, RpcError>> {
+        std::future::ready(Ok(HashSet::new()))
     }
 
-    async fn transactions_by_hashes(
+    fn transactions_by_hashes(
         &self,
         _hashes: &[monero::Hash],
-    ) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    ) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn daemon_height(&self) -> Result<u64, RpcError> {
-        Ok(2_477_657)
+    fn daemon_height(&self) -> impl Future<Output = Result<u64, RpcError>> {
+        std::future::ready(Ok(2_477_657))
     }
 
     fn url(&self) -> String {
@@ -447,4 +464,130 @@ pub enum RpcError {
     /// Failed to authenticate.
     #[error("authentication error: {0}")]
     Auth(#[from] AuthError),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        error::Error,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        },
+        time::Duration,
+    };
+
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+    use hyper::{
+        body::Incoming,
+        header::{AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE},
+        server::conn::http1,
+        service::service_fn,
+        Request, Response, StatusCode, Uri,
+    };
+    use hyper_util::rt::TokioIo;
+    use test_case::test_case;
+    use tokio::{net::TcpListener, sync::Mutex, task::JoinSet};
+
+    use super::{AuthError, Client, RpcClient, RpcError};
+
+    /// Minimal HTTP/1.1 mock enforcing per-connection Digest `nonce` and
+    /// strictly incrementing `nc` (crypto itself is tested in
+    /// `authentication`).
+    async fn spawn_digest_server(
+        accept_auth: bool,
+    ) -> Result<(Uri, Arc<AtomicUsize>), Box<dyn Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let uri: Uri = format!("http://{}/", listener.local_addr()?).parse()?;
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let accepted_clone = accepted.clone();
+
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let conn_id = accepted_clone.fetch_add(1, Ordering::SeqCst) + 1;
+                let state = Arc::new(Mutex::new((0u32, 0u32, format!("nonce-{conn_id}-0"))));
+                tokio::spawn(async move {
+                    let svc = service_fn(move |req: Request<Incoming>| {
+                        let state = state.clone();
+                        async move {
+                            let auth = req
+                                .headers()
+                                .get(AUTHORIZATION)
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_owned);
+                            let _ = req.into_body().collect().await;
+
+                            let mut state = state.lock().await;
+                            let (counter, seq, nonce) = &mut *state;
+                            if accept_auth
+                                && auth.is_some_and(|h| {
+                                    *counter += 1;
+                                    h.contains(&format!("nonce=\"{nonce}\""))
+                                        && h.contains(&format!("nc={counter:08x}"))
+                                })
+                            {
+                                Response::builder()
+                                    .header(CONTENT_TYPE, "application/json")
+                                    .body(Full::new(Bytes::from_static(
+                                        br#"{"result":{"count":123}}"#,
+                                    )))
+                            } else {
+                                *counter = 0;
+                                *seq += 1;
+                                *nonce = format!("nonce-{conn_id}-{seq}");
+                                let challenge = format!(
+                                    "Digest qop=\"auth\",algorithm=MD5-sess,realm=\"monero-rpc\",nonce=\"{nonce}\",stale=false"
+                                );
+                                Response::builder()
+                                    .status(StatusCode::UNAUTHORIZED)
+                                    .header(WWW_AUTHENTICATE, challenge)
+                                    .body(Full::new(Bytes::from_static(b"<html>401</html>")))
+                            }
+                        }
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await;
+                });
+            }
+        });
+
+        Ok((uri, accepted))
+    }
+
+    #[test_case(4, true ; "concurrent_requests_reuse_single_connection")]
+    #[test_case(1, false ; "rejected_auth_returns_unauthorized")]
+    #[tokio::test]
+    async fn digest_auth(concurrency: usize, accept_auth: bool) -> Result<(), Box<dyn Error>> {
+        let (uri, accepted) = spawn_digest_server(accept_auth).await?;
+        let client = RpcClient::new(
+            uri,
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+            Some("busyboredom".to_string()),
+            Some("password".to_string()),
+            Some(42),
+        );
+
+        let mut tasks = JoinSet::new();
+        for _ in 0..concurrency {
+            let client = client.clone();
+            tasks.spawn(async move { client.daemon_height().await });
+        }
+
+        while let Some(res) = tasks.join_next().await {
+            let result = res?;
+            if accept_auth {
+                assert_eq!(result?, 123);
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(RpcError::Auth(AuthError::Unauthorized))
+                ));
+            }
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 1);
+        Ok(())
+    }
 }

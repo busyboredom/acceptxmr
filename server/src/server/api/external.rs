@@ -1,3 +1,5 @@
+#![allow(clippy::needless_for_each)]
+
 use std::borrow::Cow;
 
 use acceptxmr::{storage::Storage, InvoiceId, MonerodClient, Subscriber};
@@ -154,7 +156,8 @@ async fn handle_websocket(socket: WebSocket, mut subscriber: Subscriber) {
                     error!("Error sending invoice update: {e}");
                 }
             }
-            // If the invoice is confirmed or expired, stop checking for updates.
+            // If the invoice is confirmed or expired, stop checking for
+            // updates.
             if invoice.is_confirmed() {
                 if let Err(e) = sender
                     .send(Message::Close(Some(CloseFrame {
@@ -164,10 +167,10 @@ async fn handle_websocket(socket: WebSocket, mut subscriber: Subscriber) {
                     .await
                 {
                     error!("Error sending websocket close message after invoice confirmation: {e}");
-                };
+                }
                 if let Err(e) = sender.close().await {
                     error!("Error closing websocket after invoice confirmation: {e}");
-                };
+                }
             } else if invoice.is_expired() {
                 if let Err(e) = sender
                     .send(Message::Close(Some(CloseFrame {
@@ -177,10 +180,10 @@ async fn handle_websocket(socket: WebSocket, mut subscriber: Subscriber) {
                     .await
                 {
                     error!("Error sending websocket close message after invoice expiration: {e}");
-                };
+                }
                 if let Err(e) = sender.close().await {
                     error!("Error closing websocket after invoice expiration: {e}");
-                };
+                }
             }
         }
     });

@@ -1,8 +1,7 @@
 use std::{
     cmp::{self, max, Ordering},
     collections::HashMap,
-    fmt,
-    fmt::Display,
+    fmt::{self, Display, Write},
 };
 
 #[cfg(feature = "bincode")]
@@ -87,7 +86,7 @@ impl Invoice {
             (piconeros_due % PICONEROS_PER_XMR) as f64 / PICONEROS_PER_XMR as f64;
         format!(
             "monero:{}?tx_amount={}.{}",
-            &self.address,
+            self.address,
             whole_xmr_due,
             fractional_xmr_due.to_string().trim_start_matches("0.")
         )
@@ -97,9 +96,8 @@ impl Invoice {
     /// confirmations.
     #[must_use]
     pub fn is_confirmed(&self) -> bool {
-        self.confirmations().map_or(false, |confirmations| {
-            confirmations >= self.confirmations_required
-        })
+        self.confirmations()
+            .is_some_and(|confirmations| confirmations >= self.confirmations_required)
     }
 
     /// Returns `true` if the `Invoice` has been paid in full (regadless of
@@ -179,7 +177,7 @@ impl Invoice {
     /// # let primary_address = "4613YiHLM6JMH4zejMB2zJY5TwQCxL8p65ufw8kBP5yxX9itmuGLqp1dS4tkVoTxjyH3aYhYNrtGHbQzJQP5bFus3KHVdmf";
     /// #
     /// # let payment_gateway = PaymentGatewayBuilder::new(private_view_key.to_string(), primary_address.to_string(), store)
-    /// #   .build()
+    /// #   .build_with_mock_daemon()
     /// #   .await?;
     /// #
     /// // Create a new `Invoice` for 1 millinero.
@@ -333,10 +331,11 @@ impl fmt::Display for Invoice {
                 Some(h) => h.to_string(),
                 None => "N/A".to_string(),
             };
-            str.push_str(&format!(
+            let _ = write!(
+                str,
                 "\n   {{Amount: {}, Height: {:?}}}",
                 transfer.amount, height
-            ));
+            );
         }
         if self.transfers.is_empty() {
             str.push(']');

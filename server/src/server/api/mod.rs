@@ -13,7 +13,6 @@ use hyper::{
     StatusCode,
 };
 pub(crate) use internal::internal;
-use log::error;
 use serde::{Deserialize, Serialize};
 use serde_json::Error as JsonError;
 use thiserror::Error;

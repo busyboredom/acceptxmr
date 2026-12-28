@@ -62,6 +62,8 @@ actix-web-actors.workspace = true
 bytestring.workspace = true
 env_logger.workspace = true
 handlebars = { workspace = true, features = ["dir_source"] }
+hyper = { workspace = true, features = ["server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
 qrcode.workspace = true
 serde.workspace = true
 test-case.workspace = true

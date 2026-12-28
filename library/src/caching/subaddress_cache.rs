@@ -35,8 +35,8 @@ impl SubaddressCache {
         highest_minor_index: Arc<AtomicU32>,
         seed: Option<u64>,
     ) -> Result<SubaddressCache, StorageError> {
-        // Get currently used subindexes from database, so they won't be put in the list
-        // of available subindexes.
+        // Get currently used subindexes from database, so they won't be put in
+        // the list of available subindexes.
         let used_sub_indexes = Arc::new(Mutex::new(IndexSet::new()));
         let cloned_sub_indexes = used_sub_indexes.clone();
         storage

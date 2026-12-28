@@ -9,6 +9,13 @@ Book](https://doc.rust-lang.org/cargo/reference/manifest.html#the-version-field)
 
 ## [Unreleased]
 
+### Fixed
+- Txpool initialization failing against `monerod` 0.18.5.4+ in
+  `--restricted-rpc` mode (no longer calls `/get_transaction_pool`).
+- Digest authentication racing across concurrent requests, dropping keepalive
+  connections on unread `401` bodies, and retrying `401` responses
+  indefinitely.
+
 ## [0.14.0] - 2024-07-04
 
 ### Added

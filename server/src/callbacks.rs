@@ -111,7 +111,7 @@ impl CallbackClient {
                         error!("Error calling callback, retrying: {}", e);
                         response = Some(Err(CallbackError::Request(Box::new(e))));
                     }
-                };
+                }
         })
         .await
         .map_err(|_| CallbackError::Timeout)?;
@@ -161,8 +161,8 @@ impl CallbackQueue {
                         tokio::spawn(async move {
                             tokio::time::sleep(delay).await;
                             if let Err(e) = client_clone.callback(&invoice).await {
-                                // New delay will be 1.5x the old one OR 1 hour, whichever is
-                                // smaller.
+                                // New delay will be 1.5x the old one OR 1 hour,
+                                // whichever is smaller.
                                 let new_delay = std::cmp::min(
                                     Duration::from_secs_f64(
                                         std::cmp::max(
@@ -202,6 +202,7 @@ impl CallbackQueue {
         queue
     }
 
+    #[allow(clippy::result_large_err)]
     pub(crate) async fn send(
         &self,
         command: CallbackCommand,
