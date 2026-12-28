@@ -45,8 +45,8 @@ async fn main() -> std::io::Result<()> {
         .filter_module("websockets", log::LevelFilter::Trace)
         .init();
 
-    // The private view key should be stored securely outside of the git repository.
-    // It is hardcoded here for demonstration purposes only.
+    // The private view key should be stored securely outside of the git
+    // repository. It is hardcoded here for demonstration purposes only.
     let private_view_key = "ad2093a5705b9f33e6f0f0c1bc1f5f639c756cdfc168c8f2ac6127ccbdab3a03";
     // No need to keep the primary address secret.
     let primary_address = "4613YiHLM6JMH4zejMB2zJY5TwQCxL8p65ufw8kBP5yxX9itmuGLqp1dS4tkVoTxjyH3aYhYNrtGHbQzJQP5bFus3KHVdmf";
@@ -78,8 +78,8 @@ async fn main() -> std::io::Result<()> {
             let Some(invoice) = subscriber.blocking_recv() else {
                 panic!("Blockchain scanner crashed!")
             };
-            // If it's confirmed or expired, we probably shouldn't bother tracking it
-            // anymore.
+            // If it's confirmed or expired, we probably shouldn't bother
+            // tracking it anymore.
             if (invoice.is_confirmed() && invoice.creation_height() < invoice.current_height())
                 || invoice.is_expired()
             {
@@ -249,9 +249,10 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for WebSocket {
                 self.last_heartbeat = Instant::now();
             }
             Ok(ws::Message::Close(reason)) => {
-                match &reason {
-                    Some(r) => debug!("Websocket client closing: {:#?}", r.description),
-                    None => debug!("Websocket client closing"),
+                if let Some(r) = &reason {
+                    debug!("Websocket client closing: {:#?}", r.description);
+                } else {
+                    debug!("Websocket client closing");
                 }
                 ctx.close(reason);
                 ctx.stop();

@@ -509,8 +509,8 @@ where
     // Add double transfer to txpool.
     let txpool_hashes_mock = mock_daemon
         .mock_txpool_hashes("../testing-utils/rpc_resources/txpools/hashes_with_payment.json");
-    // Mock for these transactions themselves is unnecessary, because they are all
-    // in block 2477657.
+    // Mock for these transactions themselves is unnecessary, because they are
+    // all in block 2477657.
 
     // Get update.
     let update = subscriber_1

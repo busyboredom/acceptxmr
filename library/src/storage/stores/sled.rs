@@ -107,7 +107,8 @@ impl InvoiceStorage for Sled {
             .invoices
             .fetch_and_update(key, move |old| {
                 if old.is_some() {
-                    // Clone is necessary because the closure may be called multiple times.
+                    // Clone is necessary because the closure may be called
+                    // multiple times.
                     Some(new_ivec.clone())
                 } else {
                     None

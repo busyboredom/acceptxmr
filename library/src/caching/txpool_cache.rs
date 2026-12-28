@@ -44,8 +44,8 @@ impl<M: MonerodClient> TxpoolCache<M> {
             }
         }
 
-        // Cloning RPC client because async block below requires unique access to
-        // `self`.
+        // Cloning RPC client because async block below requires unique access
+        // to `self`.
         //
         // TODO: Find a way to do this without cloning.
         let monerod_client = self.monerod_client.clone();

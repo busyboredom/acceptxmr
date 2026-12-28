@@ -82,7 +82,7 @@ impl AuthInfo {
             nc
         );
 
-        let ha1_input = format!("{}:{}:{}", &self.username, realm, &self.password);
+        let ha1_input = format!("{}:{}:{}", self.username, realm, self.password);
         let mut ha1 = md5_str(ha1_input);
         if algorithm.is_sess() {
             ha1 = md5_str(format!("{ha1}:{nonce}:{cnonce}"));
@@ -198,11 +198,9 @@ fn split_header(header_str: &str) -> Vec<&str> {
         match c {
             '\'' => in_single_quote = !in_single_quote,
             '\"' => in_double_quote = !in_double_quote,
-            ',' => {
-                if !in_single_quote && !in_double_quote {
-                    parts.push(header_str[last_split..i].trim_start_matches(',').trim());
-                    last_split = i;
-                }
+            ',' if !in_single_quote && !in_double_quote => {
+                parts.push(header_str[last_split..i].trim_start_matches(',').trim());
+                last_split = i;
             }
             _ => {}
         }

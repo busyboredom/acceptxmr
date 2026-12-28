@@ -134,8 +134,8 @@ impl Publisher {
             .invoice_subs
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        // Removes sub, moving the sub at the end of the indexmap into its place to
-        // avoid shifting all proceeding elements.
+        // Removes sub, moving the sub at the end of the indexmap into its place
+        // to avoid shifting all proceeding elements.
         invoice_subs.remove(&invoice_id);
     }
 

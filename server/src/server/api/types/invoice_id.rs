@@ -1,6 +1,6 @@
 //! Invoice ID types.
 
-use std::fmt::Display;
+use std::{fmt::Display, str::FromStr};
 
 use acceptxmr::InvoiceId;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, DecodeError, Engine};
@@ -34,12 +34,20 @@ impl TryFrom<Base64InvoiceId> for InvoiceId {
     }
 }
 
+impl FromStr for Base64InvoiceId {
+    type Err = InvoiceIdParseError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let invoice_id = invoice_id_from_str(value)?;
+        Ok(invoice_id.into())
+    }
+}
+
 impl TryFrom<&str> for Base64InvoiceId {
     type Error = InvoiceIdParseError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let invoice_id = invoice_id_from_str(value)?;
-        Ok(invoice_id.into())
+        value.parse()
     }
 }
 

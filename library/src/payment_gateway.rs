@@ -113,7 +113,7 @@ impl<S: Storage + 'static, M: MonerodClient + 'static> PaymentGateway<S, M> {
                 if !handle.is_finished() {
                     return Err(AcceptXmrError::AlreadyRunning);
                 }
-            };
+            }
         }
 
         // Gather info needed by the scanner.
@@ -145,7 +145,8 @@ impl<S: Storage + 'static, M: MonerodClient + 'static> PaymentGateway<S, M> {
         // Spawn the scanning thread.
         info!("Starting blockchain scanner");
         *self.scanner_handle.lock().await = Some(ScannerHandle::from(tokio::spawn(async move {
-            // Create persistent sub key checker for efficient tx output checking.
+            // Create persistent sub key checker for efficient tx output
+            // checking.
             let mut sub_key_checker = SubKeyChecker::new(
                 &viewpair,
                 major_index..major_index.saturating_add(1),
@@ -320,8 +321,8 @@ impl<S: Storage + 'static, M: MonerodClient + 'static> PaymentGateway<S, M> {
 
         self.publisher.insert_invoice(invoice.id());
 
-        // Return invoice id so the user can build identify their invoice, and make a
-        // subscriber for it if desired.
+        // Return invoice id so the user can build identify their invoice, and
+        // make a subscriber for it if desired.
         Ok(invoice.id())
     }
 
@@ -653,7 +654,7 @@ impl<S: Storage + 'static> PaymentGatewayBuilder<S> {
             spend: monero::Address::from_str(&self.primary_address)
                 .map_err(|e| AcceptXmrError::Parse {
                     datatype: "Address",
-                    input: self.primary_address.to_string(),
+                    input: self.primary_address.clone(),
                     error: e.to_string(),
                 })?
                 .public_spend,

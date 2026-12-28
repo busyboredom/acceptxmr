@@ -66,8 +66,8 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
             .max(block_cache_size as u64)
             - 1;
 
-        // Set atomic height to the above determined initial height. This sets the
-        // height of the main PaymentGateway as well.
+        // Set atomic height to the above determined initial height. This sets
+        // the height of the main PaymentGateway as well.
         atomic_cache_height.store(cache_height, Ordering::Relaxed);
         atomic_daemon_height.store(daemon_height, Ordering::Relaxed);
 
@@ -275,7 +275,8 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
     ) -> Result<Vec<(SubIndex, Transfer)>, ScannerError> {
         let block_cache = self.block_cache.lock().await;
 
-        // If this is the first scan, we want to scan all the blocks in the cache.
+        // If this is the first scan, we want to scan all the blocks in the
+        // cache.
         if self.first_scan {
             blocks_updated = block_cache.blocks().len();
         }
@@ -300,8 +301,8 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
             // Add what was found into the list.
             transfers.extend::<Vec<(SubIndex, Transfer)>>(
                 amounts_received
-                    .into_iter()
-                    .flat_map(|(_, amounts)| amounts)
+                    .into_values()
+                    .flatten()
                     .map(|OwnedAmount { sub_index, amount }| {
                         (
                             sub_index,
@@ -325,8 +326,8 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
     ) -> Result<Vec<(SubIndex, Transfer)>, ScannerError> {
         let mut txpool_cache = self.txpool_cache.lock().await;
 
-        // Transfers previously discovered in the txpool (no reason to scan the same
-        // transactions twice).
+        // Transfers previously discovered in the txpool (no reason to scan the
+        // same transactions twice).
         let discovered_transfers = txpool_cache.discovered_transfers();
 
         // Scan txpool.
@@ -355,16 +356,14 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
             .collect();
 
         let mut transfers: HashMap<monero::Hash, Vec<(SubIndex, Transfer)>> = new_transfers.clone();
-        // CLoning here because discovered_transactions is owned by the txpool cache.
+        // CLoning here because discovered_transactions is owned by the txpool
+        // cache.
         transfers.extend(discovered_transfers.clone());
 
         // Add the new transfers to the cache for next scan.
         txpool_cache.insert_transfers(&new_transfers);
 
-        Ok(transfers
-            .into_iter()
-            .flat_map(|(_, amounts)| amounts)
-            .collect())
+        Ok(transfers.into_values().flatten().collect())
     }
 
     async fn scan_transactions(
@@ -408,8 +407,8 @@ impl<S: Storage + 'static, M: MonerodClient> Scanner<S, M> {
 
                 let sub_index = SubIndex::from(output.sub_index());
 
-                // If this invoice is being tracked, add the amount and subindex to the result
-                // set.
+                // If this invoice is being tracked, add the amount and subindex
+                // to the result set.
                 if self.store.contains_sub_index(sub_index).await? {
                     let amount = OwnedAmount {
                         sub_index,
@@ -506,7 +505,7 @@ async fn last_height<S: Storage + 'static>(
             h
         );
         return Ok(Some(h));
-    };
+    }
 
     Ok(None)
 }

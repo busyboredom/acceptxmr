@@ -125,7 +125,7 @@ impl GatewayClient {
                     error!("Response contains an error: {}", e);
                     response = Some(Err(ClientError::Request(Box::new(e))));
                 }
-            };
+            }
         })
         .await?;
         response.expect("Timed out waiting for response.")

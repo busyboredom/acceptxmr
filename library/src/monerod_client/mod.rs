@@ -103,8 +103,8 @@ impl RpcClient {
             .await?
             .map_err(|e| RpcError::Request(Box::new(e)))?;
 
-        // If response has www-authenticate header and 401 status, perform digest
-        // authentication up to MAX_AUTH_ATTEMPTS times.
+        // If response has www-authenticate header and 401 status, perform
+        // digest authentication up to MAX_AUTH_ATTEMPTS times.
         let mut exponential_backoff = ExponentialBackoffBuilder::default()
             .with_max_elapsed_time(None)
             .with_max_interval(Duration::from_secs(30))
@@ -195,7 +195,8 @@ impl Client for RpcClient {
         &self,
         block: &monero::Block,
     ) -> Result<Vec<monero::Transaction>, RpcError> {
-        // Get block transactions in sets of 100 or less (the restricted RPC maximum).
+        // Get block transactions in sets of 100 or less (the restricted RPC
+        // maximum).
         let transaction_hashes = &block.tx_hashes;
         self.transactions_by_hashes(transaction_hashes).await
     }
@@ -209,7 +210,8 @@ impl Client for RpcClient {
         let res = self.request(request_body, request_endpoint).await?;
 
         let Some(blobs) = res["transactions"].as_array() else {
-            // If there are no transactions in the txpool, just return an empty list.
+            // If there are no transactions in the txpool, just return an empty
+            // list.
             return Ok(transactions);
         };
         for blob in blobs {
@@ -253,9 +255,9 @@ impl Client for RpcClient {
     ) -> Result<Vec<monero::Transaction>, RpcError> {
         let mut transactions = Vec::new();
         for i in 0..=hashes.len() / MAX_REQUESTED_TRANSACTIONS {
-            // We've gotta grab these in parts to avoid putting too much load on the RPC
-            // server, so these are the start and end indexes of the hashes
-            // we're grabbing for now.
+            // We've gotta grab these in parts to avoid putting too much load on
+            // the RPC server, so these are the start and end indexes of the
+            // hashes we're grabbing for now.
             //
             // TODO: Get them concurrently.
             let starting_index: usize = i * MAX_REQUESTED_TRANSACTIONS;
@@ -336,56 +338,62 @@ impl MockClient {
 }
 
 impl Client for MockClient {
-    async fn block(&self, height: u64) -> Result<(monero::Hash, monero::Block), RpcError> {
-        let block_file = File::open(format!(
-            "../testing-utils/rpc_resources/blocks/{height}/block.json"
-        ))
-        .map_err(|e| RpcError::MissingData(e.to_string()))?;
-        let res: serde_json::Value = serde_json::from_reader(block_file)?;
+    fn block(
+        &self,
+        height: u64,
+    ) -> impl Future<Output = Result<(monero::Hash, monero::Block), RpcError>> {
+        std::future::ready((|| {
+            let block_file = File::open(format!(
+                "../testing-utils/rpc_resources/blocks/{height}/block.json"
+            ))
+            .map_err(|e| RpcError::MissingData(e.to_string()))?;
+            let res: serde_json::Value = serde_json::from_reader(block_file)?;
 
-        let block_hash_str = res["result"]["block_header"]["hash"]
-            .as_str()
-            .ok_or_else(|| {
-                RpcError::MissingData(
-                    "{{ result: {{ block_header: {{ hash: \"...\"}} }} }}".to_string(),
-                )
+            let block_hash_str =
+                res["result"]["block_header"]["hash"]
+                    .as_str()
+                    .ok_or_else(|| {
+                        RpcError::MissingData(
+                            "{{ result: {{ block_header: {{ hash: \"...\"}} }} }}".to_string(),
+                        )
+                    })?;
+            let block_hash_hex = hex::decode(block_hash_str)?;
+            let block_hash = monero::Hash::from_slice(&block_hash_hex);
+
+            let block_str = res["result"]["blob"].as_str().ok_or_else(|| {
+                RpcError::MissingData("{{ result: {{ blob: \"...\" }} }}".to_string())
             })?;
-        let block_hash_hex = hex::decode(block_hash_str)?;
-        let block_hash = monero::Hash::from_slice(&block_hash_hex);
+            let block_hex = hex::decode(block_str)?;
+            let block: monero::Block = deserialize(&block_hex)?;
 
-        let block_str = res["result"]["blob"].as_str().ok_or_else(|| {
-            RpcError::MissingData("{{ result: {{ blob: \"...\" }} }}".to_string())
-        })?;
-        let block_hex = hex::decode(block_str)?;
-        let block: monero::Block = deserialize(&block_hex)?;
-
-        Ok((block_hash, block))
+            Ok((block_hash, block))
+        })())
     }
 
-    async fn block_transactions(
+    fn block_transactions(
         &self,
         _block: &monero::Block,
-    ) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    ) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn txpool(&self) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    fn txpool(&self) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn txpool_hashes(&self) -> Result<HashSet<monero::Hash>, RpcError> {
-        Ok(HashSet::new())
+    fn txpool_hashes(&self) -> impl Future<Output = Result<HashSet<monero::Hash>, RpcError>> {
+        std::future::ready(Ok(HashSet::new()))
     }
 
-    async fn transactions_by_hashes(
+    fn transactions_by_hashes(
         &self,
         _hashes: &[monero::Hash],
-    ) -> Result<Vec<monero::Transaction>, RpcError> {
-        Ok(Vec::new())
+    ) -> impl Future<Output = Result<Vec<monero::Transaction>, RpcError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 
-    async fn daemon_height(&self) -> Result<u64, RpcError> {
-        Ok(2_477_657)
+    fn daemon_height(&self) -> impl Future<Output = Result<u64, RpcError>> {
+        std::future::ready(Ok(2_477_657))
     }
 
     fn url(&self) -> String {

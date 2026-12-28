@@ -168,10 +168,11 @@ pub async fn spawn_gateway(
                 .await
             {
                 panic!("Callback queue closed unexpectedly before processing callback for invoice with ID {}. Cause: {}.", invoice.id(), e);
-            };
+            }
 
             // If it's expired and not pending confirmation then we probably
-            // shouldn't bother tracking it anymore. But only if configured to do so.
+            // shouldn't bother tracking it anymore. But only if configured to
+            // do so.
             if invoice.is_expired()
                 && (invoice.is_confirmed() || !invoice.is_paid())
                 && delete_expired

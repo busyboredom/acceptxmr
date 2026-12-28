@@ -32,8 +32,7 @@ impl MockDaemon {
         };
         // Mock daemon height request.
         mock_daemon.mock_daemon_height(2_477_657);
-        // Mock txpool hashes (do not mock /get_transaction_pool; monerod
-        // 0.18.5.4+ returns 404 for it in restricted RPC mode).
+        // Mock txpool hashes.
         mock_daemon.mock_txpool_hashes("../testing-utils/rpc_resources/txpools/hashes.json");
 
         // Mock blocks.
@@ -44,7 +43,8 @@ impl MockDaemon {
                 + "/block.json";
             mock_daemon.mock_block(i, &response_path);
 
-            // Skip block 2477661 when mocking transactions, because it has none.
+            // Skip block 2477661 when mocking transactions, because it has
+            // none.
             if i == 2_477_661 {
                 continue;
             }
@@ -61,7 +61,7 @@ impl MockDaemon {
         mock_daemon
     }
 
-    pub fn mock_daemon_height(&self, height: u64) -> Mock {
+    pub fn mock_daemon_height(&self, height: u64) -> Mock<'_> {
         // Use mock ID to delete old daemon height mock.
         if let Some(id) = *self
             .daemon_height_id
@@ -69,7 +69,7 @@ impl MockDaemon {
             .expect("PoisonError when reading daemon height mock ID")
         {
             Mock::new(id, self).delete();
-        };
+        }
 
         // Create the new daemon height mock.
         let mock = self.mock(|when, then| {
@@ -115,7 +115,7 @@ impl MockDaemon {
         self.mock_transactions(request_path, response_path);
     }
 
-    pub fn mock_txpool(&self, path: &str) -> Mock {
+    pub fn mock_txpool(&self, path: &str) -> Mock<'_> {
         // Use ID to delete old mock.
         if let Some(id) = *self
             .txpool_id
@@ -123,7 +123,7 @@ impl MockDaemon {
             .expect("PoisonError when reading txpool mock ID")
         {
             Mock::new(id, self).delete();
-        };
+        }
 
         // Create new mock.
         let mock = self.mock(|when, then| {
@@ -139,7 +139,7 @@ impl MockDaemon {
         mock
     }
 
-    pub fn mock_transactions(&self, request_path: &str, response_path: &str) -> Mock {
+    pub fn mock_transactions(&self, request_path: &str, response_path: &str) -> Mock<'_> {
         let when_body: Value = serde_json::from_str(
             &fs::read_to_string(request_path)
                 .expect("failed to read transaction request from file when preparing mock"),
@@ -154,7 +154,8 @@ impl MockDaemon {
         self.mock(|when, then| {
             let mut when = when.path("/get_transactions");
             for hash in when_txs {
-                // Ensure the request contains the hashes of all the expected transactions.
+                // Ensure the request contains the hashes of all the expected
+                // transactions.
                 when = when.body_contains(hash);
             }
             then.status(200)
@@ -172,7 +173,7 @@ impl MockDaemon {
             .get(&height)
         {
             Mock::new(*id, self).delete();
-        };
+        }
         let mock = self.mock(|when, then| {
             when.path("/json_rpc").body(
                 r#"{"jsonrpc":"2.0","id":"0","method":"get_block","params":{"height":"#.to_owned()
@@ -189,7 +190,7 @@ impl MockDaemon {
             .insert(height, mock.id);
     }
 
-    pub fn mock_txpool_hashes(&self, response_path: &str) -> Mock {
+    pub fn mock_txpool_hashes(&self, response_path: &str) -> Mock<'_> {
         // Use ID to delete old mock.
         if let Some(id) = *self
             .txpool_hashes_id
@@ -197,7 +198,7 @@ impl MockDaemon {
             .expect("PoisonError when reading txpool hashes mock ID")
         {
             Mock::new(id, self).delete();
-        };
+        }
 
         // Create new mock.
         let mock = self.mock(|when, then| {
@@ -213,7 +214,7 @@ impl MockDaemon {
         mock
     }
 
-    pub fn mock_txpool_transactions(&self, request_path: &str, response_path: &str) -> Mock {
+    pub fn mock_txpool_transactions(&self, request_path: &str, response_path: &str) -> Mock<'_> {
         // Use ID to delete old mock.
         if let Some(id) = *self
             .txpool_transactions_id
@@ -221,7 +222,7 @@ impl MockDaemon {
             .expect("PoisonError when reading txpool transactions mock ID")
         {
             Mock::new(id, self).delete();
-        };
+        }
         let mock = self.mock_transactions(request_path, response_path);
         *self
             .txpool_transactions_id

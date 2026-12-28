@@ -172,7 +172,8 @@ impl InvoiceStorage for Sqlite {
             update_stmt.bind::<&[(_, Value)]>(
                 &[
                     (":invoice", value.into()),
-                    // Cast to i64 is needed because `Value` doesn't support u32.
+                    // Cast to i64 is needed because `Value` doesn't support
+                    // u32.
                     (":major", i64::from(invoice_id.sub_index.major).into()),
                     (":minor", i64::from(invoice_id.sub_index.minor).into()),
                     (
@@ -215,7 +216,8 @@ impl InvoiceStorage for Sqlite {
                 // Cast to i64 is needed because `Value` doesn't support u32.
                 (":major", i64::from(invoice_id.sub_index.major).into()),
                 (":minor", i64::from(invoice_id.sub_index.minor).into()),
-                // Cast to byte array is needed because `Value` doesn't support u64.
+                // Cast to byte array is needed because `Value` doesn't support
+                // u64.
                 (
                     ":height",
                     invoice_id.creation_height.to_be_bytes()[..].into(),
