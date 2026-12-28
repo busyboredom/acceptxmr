@@ -32,9 +32,8 @@ impl MockDaemon {
         };
         // Mock daemon height request.
         mock_daemon.mock_daemon_height(2_477_657);
-        // Mock txpool request.
-        mock_daemon.mock_txpool("../testing-utils/rpc_resources/txpools/txpool.json");
-        // Mock txpool hashes.
+        // Mock txpool hashes (do not mock /get_transaction_pool; monerod
+        // 0.18.5.4+ returns 404 for it in restricted RPC mode).
         mock_daemon.mock_txpool_hashes("../testing-utils/rpc_resources/txpools/hashes.json");
 
         // Mock blocks.
